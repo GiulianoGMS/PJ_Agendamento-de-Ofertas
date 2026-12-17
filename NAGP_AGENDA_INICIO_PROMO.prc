@@ -7,22 +7,19 @@ CREATE OR REPLACE PROCEDURE NAGP_AGENDA_INICIO_PROMO (psSeq NUMBER, psTipPromoc 
   psDataOrig     DATE;
   psExistePromo  NUMBER(10);
   psExisteAgend  NUMBER(10);
+  vNovaData      DATE;
 
 BEGIN
   
   SELECT NVL(SYS_CONTEXT('USERENV','CLIENT_IDENTIFIER'), SYS_CONTEXT('USERENV','SESSION_USER'))
     INTO psUsuarioLog   -- Pega usuario para gravar o log
     FROM DUAL;
-   
-  SELECT TO_DATE(
-         TO_CHAR(TRUNC(TO_DATE(psNovaData, 'DD/MM/YYYY')), 'DD/MM/YYYY')
-         || ' ' || LPAD(psNovaHora, 2, '0') || ':00',
-         'DD/MM/YYYY HH24:MI')
-    INTO psDataCompleta -- Monta a data completa, 'alvo'
-    FROM DUAL;
+      
+  vNovaData      := TRUNC(psNovaData);
+  psDataCompleta := vNovaData + TO_NUMBER(psNovaHora)/24;
     
   --== Este bloco do IF checa se existe promocao apta ao update
-  
+  IF psNovaHora BETWEEN 1 AND 24 THEN
   IF psTipPromoc = 'Tabloide' THEN
     
       SELECT COUNT(1), MAX(DTAINICIO)
@@ -30,9 +27,9 @@ BEGIN
         FROM MRL_PROMOCAO X
        WHERE X.SEQPROMOCAO = psSeq
          AND X.DTAFIM > TRUNC(SYSDATE) -- Nao vencida
-         AND X.DTAFIM > psNovaData
-         AND X.DTAINICIO >= psNovaData
-         AND psNovaData >= TRUNC(SYSDATE)
+         AND X.DTAFIM > vNovaData 
+         AND X.DTAINICIO >= vNovaData 
+         AND vNovaData  >= TRUNC(SYSDATE)
          AND X.DTAINICIO > TRUNC(SYSDATE) -1;
          
   ELSIF psTipPromoc = 'Cartao Nagumo' THEN
@@ -42,9 +39,9 @@ BEGIN
         FROM MFL_REGRAINCENTIVO Y
        WHERE Y.SEQREGRA = psSeq
          AND Y.DTAFIM > TRUNC(SYSDATE)
-         AND Y.DTAFIM > psNovaData
-         AND psNovaData >= TRUNC(SYSDATE)
-         AND Y.DTAINICIO >= psNovaData
+         AND Y.DTAFIM > vNovaData 
+         AND vNovaData  >= TRUNC(SYSDATE)
+         AND Y.DTAINICIO >= vNovaData 
          AND Y.DTAINICIO > TRUNC(SYSDATE) -1;
          
   ELSIF psTipPromoc = 'Meu Nagumo' THEN
@@ -54,9 +51,9 @@ BEGIN
         FROM MFL_PROMOCAOPDV Z
        WHERE Z.SEQPROMOCPDV = psSeq
          AND Z.DTAFIM > TRUNC(SYSDATE) -- Nao vencida
-         AND Z.DTAFIM > psNovaData -- Nao vence antes da nova data
-         AND psNovaData >= TRUNC(SYSDATE) -- Data atual maior ou igual a nova data
-         AND Z.DTAINICIO >= psNovaData -- Inicio anterior maior que a nova data
+         AND Z.DTAFIM > vNovaData  -- Nao vence antes da nova data
+         AND vNovaData  >= TRUNC(SYSDATE) -- Data atual maior ou igual a nova data
+         AND Z.DTAINICIO >= vNovaData  -- Inicio anterior maior que a nova data
          AND Z.DTAINICIO > TRUNC(SYSDATE) -1; -- Iniciou ao menos ante ontem, evita alt indevida
      
   END IF;
@@ -76,12 +73,13 @@ BEGIN
   
   --== Grava o agendamento
   
-  INSERT INTO NAGT_AGENDA_INICIO_PROMO VALUES (psSeq, psTipPromoc, psUsuarioLog, NULL, SYSDATE, NULL, psNovaData, psNovaHora,
+  INSERT INTO NAGT_AGENDA_INICIO_PROMO VALUES (psSeq, psTipPromoc, psUsuarioLog, NULL, SYSDATE, NULL, vNovaData, psNovaHora,
                                                psDataCompleta, psDataOrig, 'P' /* Status Pendente */, NULL, NULL);
                                                
+  END IF;
   END IF;
             
   COMMIT;
   
-END;                                   
+END;                                 
 
